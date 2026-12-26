@@ -1,0 +1,263 @@
+{
+  const R = Regras;
+  const TESTE = document.documentElement.hasAttribute("data-teste");
+  const CHAVE = "biblia365";
+  const GATILHOS = ["Depois do café", "No ônibus ou no trem", "Depois do almoço", "Antes de dormir"];
+  const HORAS = Array.from({ length: 38 }, (_, i) => `${String(5 + (i >> 1)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+  const tela = document.getElementById("tela"), menu = document.getElementById("menu"), aviso = document.getElementById("aviso");
+  const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const iphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let plano, livros, estado = { lidas: {} }, vista = "hoje", aberta = null, nuvem = null, relogio, desfazer = null, nova = null;
+
+  const el = (tag, props = {}, ...filhos) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...filhos.filter(f => f !== null && f !== undefined && f !== false));
+    return e;
+  };
+  const botao = (texto, classe, onclick) => el("button", { type: "button", className: classe, onclick }, texto);
+  const hoje = () => R.chave(new Date());
+  const porExtenso = dia => new Date(dia + "T12:00").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+  const avisar = texto => { aviso.textContent = texto; clearTimeout(relogio); relogio = setTimeout(() => aviso.textContent = "", 4000); };
+
+  const ler = () => { try { return JSON.parse(localStorage.getItem(CHAVE)); } catch { return null; } };
+  const usar = dados => {
+    const lidas = R.validar(dados);
+    if (lidas) estado = { ...dados, lidas };
+  };
+  const salvar = () => {
+    estado.em = Date.now();
+    let ok = false;
+    try { localStorage.setItem(CHAVE, JSON.stringify(estado)); ok = true; } catch { /* tratado abaixo */ }
+    if (nuvem) nuvem.set(JSON.parse(JSON.stringify(estado))).catch(() => ok || avisar("Não foi possível guardar o progresso."));
+    else if (!ok) avisar("Não foi possível guardar o progresso neste aparelho.");
+  };
+
+  const marcar = (n, dia) => {
+    desfazer = nova = n;
+    estado.lidas[n] = dia;
+    salvar();
+    ir("hoje");
+  };
+  const desmarcar = n => { delete estado.lidas[n]; desfazer = null; salvar(); };
+
+  const aparencia = () => {
+    if (estado.tema) document.documentElement.dataset.theme = estado.tema;
+    document.documentElement.style.setProperty("--letra", `${estado.letra || 20}px`);
+  };
+
+  const ir = (nome, n = null) => {
+    vista = nome; aberta = n;
+    desenhar();
+    scrollTo(0, 0);
+    tela.focus({ preventScroll: true });
+  };
+
+  const desenhar = () => {
+    if (!plano) return;
+    aparencia();
+    const nome = estado.gatilho ? vista : "inicio";
+    menu.hidden = nome === "inicio" || nome === "leitura";
+    for (const b of menu.children) b.dataset.ir === nome ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    tela.className = nome;
+    tela.replaceChildren(...telas[nome]().filter(Boolean));
+  };
+
+  const escolhaGatilho = aoMudar => GATILHOS.map(g => el("label", { className: "opcao" }, g,
+    el("input", { type: "radio", name: "gatilho", value: g, checked: g === (estado.gatilho || GATILHOS[0]), onchange: () => aoMudar?.(g) })));
+
+  const guiaInstalar = () => !TESTE && !instalado && el("div", { className: "nota" },
+    el("p", {}, el("b", {}, "Instale antes de começar")),
+    el("p", {}, iphone
+      ? "No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o app pelo ícone novo, porque o progresso marcado aqui no Safari não passa para ele."
+      : "No menu do navegador, toque em Instalar app ou Adicionar à tela inicial."));
+
+  const campo = (acesa, atual) => {
+    const faixa = el("div", { className: "campo" });
+    faixa.innerHTML = Rosacea.desenhar(acesa, atual, nova);
+    nova = null;
+    return faixa;
+  };
+  const faixaTitulo = texto => el("div", { className: "campo" }, el("h1", {}, texto));
+
+  const titulos = trechos => trechos.map(t => el("h1", {}, R.nomeTrecho(t, livros)));
+
+  const telas = {
+    inicio: () => [
+      campo(() => true),
+      el("h1", {}, "Quando você vai ler?"),
+      el("p", {}, "Escolha algo que você já faz todo dia. São cerca de 13 minutos, e cada leitura preenche uma parte do desenho."),
+      guiaInstalar(),
+      ...escolhaGatilho(),
+      botao("Começar a leitura 1", "forte", () => {
+        estado.gatilho = tela.querySelector("[name=gatilho]:checked").value;
+        salvar();
+        navigator.storage?.persist?.().catch(() => {});
+        ir("hoje");
+      }),
+    ],
+
+    hoje: () => {
+      const dia = hoje(), n = R.proxima(estado.lidas), feitas = Object.keys(estado.lidas).length;
+      const jaLeu = Object.values(estado.lidas).includes(dia);
+      const seq = R.sequencia(estado.lidas, dia);
+      const rosacea = campo(i => i in estado.lidas, n);
+      if (!n) return [rosacea, el("p", { className: "num" }, "365 de 365"), el("h1", {}, "Você leu a Bíblia inteira"),
+        el("p", {}, "Para ler de novo, abra Ajustes e toque em Recomeçar do zero.")];
+      const [minutos, trechos] = plano[n - 1];
+      const ontem = R.somar(dia, -1);
+      const parou = feitas && !jaLeu && !seq.dias;
+      return [
+        rosacea,
+        el("p", { className: "num" }, jaLeu ? `Leitura de hoje feita. Próxima: ${n} de 365` : `Leitura ${n} de 365`),
+        ...titulos(trechos),
+        el("p", {}, `Cerca de ${minutos} minutos, ${estado.gatilho[0].toLowerCase()}${estado.gatilho.slice(1)}`),
+        parou && el("p", {}, `Bom te ver de novo. Você já leu ${feitas} de 365.`),
+        el("div", { className: "par" }, botao(jaLeu ? "Ler mais uma" : "Abrir leitura", "forte", () => ir("leitura", n)),
+          !jaLeu && botao("Li hoje", "fraco", () => marcar(n, dia))),
+        jaLeu && desfazer && desfazer in estado.lidas && botao("Desfazer a última marcação", "elo meio", () => { desmarcar(desfazer); desenhar(); }),
+        feitas > 0 && !Object.values(estado.lidas).includes(ontem) &&
+          botao("Li ontem e não marquei", "elo meio", () => { marcar(n, ontem); avisar("Leitura de ontem marcada."); }),
+        el("div", { className: "dois" },
+          el("div", {}, el("b", {}, `${seq.dias} ${seq.dias === 1 ? "dia" : "dias"}`), "de sequência"),
+          el("div", {}, el("b", {}, `${seq.folgas} ${seq.folgas === 1 ? "folga" : "folgas"}`), "em 7 dias")),
+        el("p", {}, `Lendo todo dia, você termina em ${porExtenso(R.termino(estado.lidas, dia))}.`),
+      ];
+    },
+
+    leitura: () => {
+      const n = aberta, [, trechos] = plano[n - 1];
+      const texto = el("div", { className: "texto" }, el("p", {}, "Abrindo o texto…"));
+      const lida = n in estado.lidas;
+      const letra = () => {
+        const tamanhos = [18, 20, 23, 27];
+        estado.letra = tamanhos[(tamanhos.indexOf(estado.letra || 20) + 1) % tamanhos.length];
+        salvar(); aparencia();
+      };
+      const mostrar = async () => {
+        try {
+          const partes = await Promise.all(trechos.map(async t => [t, await abrirLivro(t[0])]));
+          texto.replaceChildren(...partes.flatMap(([[livro, a, b], caps]) =>
+            caps.slice(a - 1, b).flatMap((versos, i) => {
+              const cap = a + i;
+              const outro = livro === "PSA" && R.salmoAtual(cap) !== String(cap) && `Salmo ${R.salmoAtual(cap)} em muitas Bíblias`;
+              return [el("h2", { id: `${livro}-${cap}` }, `${livro === "PSA" ? "Salmo" : livros[livro]} ${cap}`, outro && el("small", {}, outro)),
+                ...versos.map(([v, t]) => el("p", {}, el("sup", {}, String(v)), t))];
+            })));
+        } catch {
+          texto.replaceChildren(el("p", {}, "O texto não abriu. Verifique a internet e tente de novo."), botao("Tentar de novo", "fraco", mostrar));
+        }
+      };
+      mostrar();
+      return [
+        el("div", { className: "barra" }, botao("Voltar", "elo", () => ir("hoje")), el("span", {}, `Leitura ${n}`),
+          Object.assign(botao("Aa", "", letra), { ariaLabel: "Mudar o tamanho da letra" })),
+        el("div", { className: "saltos" }, ...trechos.map(t => botao(R.nomeTrecho(t, livros), "elo",
+          () => document.getElementById(`${t[0]}-${t[1]}`)?.scrollIntoView()))),
+        texto,
+        lida ? botao("Marcar como não lida", "fraco", () => { desmarcar(n); ir("progresso"); })
+          : botao("Li hoje", "forte", () => marcar(n, hoje())),
+      ];
+    },
+
+    progresso: () => {
+      const feitas = Object.keys(estado.lidas).length, atual = R.proxima(estado.lidas);
+      const rosacea = campo(n => n in estado.lidas, atual);
+      rosacea.onclick = e => { const n = +e.target.dataset.n; if (n) ir("leitura", n); };
+      const numero = el("input", { id: "numero", type: "number", inputMode: "numeric", min: 1, max: R.TOTAL, value: atual || R.TOTAL });
+      const abrir = () => {
+        const n = +numero.value;
+        if (Number.isInteger(n) && n >= 1 && n <= R.TOTAL) ir("leitura", n);
+        else avisar("Digite um número de 1 a 365.");
+      };
+      numero.onkeydown = e => e.key === "Enter" && abrir();
+      return [
+        rosacea,
+        el("h1", {}, feitas === 1 ? "1 leitura feita" : `${feitas} leituras feitas`),
+        el("p", {}, `Faltam ${R.TOTAL - feitas}. O desenho se completa do centro para fora.`),
+        el("div", { className: "linha" }, el("label", { htmlFor: "numero" }, "Leitura"), numero, botao("Abrir", "fraco", abrir)),
+        el("p", {}, "Abra uma leitura para reler o texto ou corrigir a marcação."),
+      ];
+    },
+
+    ajustes: () => {
+      const codigo = el("textarea", { id: "codigo", ariaLabel: "Código do progresso", placeholder: "Cole aqui o código copiado" });
+      const tema = el("select", { id: "tema", onchange: e => {
+        estado.tema = e.target.value; salvar();
+        if (!estado.tema) delete document.documentElement.dataset.theme;
+        aparencia();
+      } }, ...[["", "Automático"], ["light", "Claro"], ["dark", "Escuro"]].map(([v, t]) => el("option", { value: v, selected: v === (estado.tema || "") }, t)));
+      const lembrete = el("a", { className: "elo" }, "Adicionar ao calendário");
+      const apontar = () => lembrete.href = `lembrete/${(estado.hora || "07:00").replace(":", "")}.ics`;
+      apontar();
+      const hora = el("select", { id: "hora", onchange: e => { estado.hora = e.target.value; salvar(); apontar(); } },
+        ...HORAS.map(h => el("option", { value: h, selected: h === (estado.hora || "07:00") }, h)));
+      let certeza = false;
+      return [
+        faixaTitulo("Ajustes"),
+        el("h2", {}, "Quando você lê"),
+        ...escolhaGatilho(g => { estado.gatilho = g; salvar(); }),
+        el("h2", {}, "Lembrete diário"),
+        !TESTE && el("label", { className: "linha" }, "Horário", hora),
+        !TESTE && el("p", {}, lembrete),
+        el("p", {}, TESTE ? "Nesta versão de teste, use o alarme do celular: abra o Relógio, crie um alarme e escolha repetir todos os dias."
+          : "O aviso vem do calendário do celular. Se não abrir, crie um alarme no Relógio e escolha repetir todos os dias."),
+        el("label", { className: "linha" }, "Aparência", tema),
+        el("h2", {}, "Cópia de segurança"),
+        el("p", {}, "Copie o código e guarde em uma nota. Para recuperar, cole o código e toque em Restaurar."),
+        codigo,
+        botao("Copiar meu progresso", "fraco", async () => {
+          codigo.value = JSON.stringify({ app: CHAVE, lidas: estado.lidas });
+          codigo.select();
+          try { await navigator.clipboard.writeText(codigo.value); avisar("Código copiado."); }
+          catch { avisar("Copie o código selecionado."); }
+        }),
+        botao("Restaurar", "fraco", () => {
+          let lidas = null;
+          try { lidas = R.validar(JSON.parse(codigo.value)); } catch { /* tratado abaixo */ }
+          if (!lidas) return avisar("Este código não é válido. Copie de novo, inteiro.");
+          estado.lidas = { ...lidas, ...estado.lidas };
+          salvar(); avisar("Progresso restaurado.");
+        }),
+        el("h2", {}, "Recomeçar"),
+        botao("Recomeçar do zero", "fraco", e => {
+          if (!certeza) { certeza = true; e.target.textContent = "Toque de novo para apagar o progresso"; return; }
+          estado.lidas = {}; desfazer = null; salvar(); ir("hoje");
+        }),
+        el("h2", {}, "Sobre o texto"),
+        el("p", {}, "Bíblia Figueiredo, edição Toma e Lê (", el("a", { href: "https://tomaele.com.br" }, "tomaele.com.br"),
+          "). Tradução do Pe. António Pereira de Figueiredo, estabelecida pelo Toma e Lê a partir das edições de 1782, 1828, 1885 e 1950. ",
+          el("a", { href: "https://creativecommons.org/licenses/by/4.0/deed.pt-br" }, "Licença CC BY 4.0"), "."),
+        el("p", {}, "São os 73 livros, na numeração da Vulgata. Esta edição digital ainda não tem aprovação eclesiástica própria, e parte dos versículos segue em conferência."),
+        el("p", {}, "Letra dos títulos: Grenze, da Omnibus-Type, licença SIL OFL 1.1."),
+      ];
+    },
+  };
+
+  const guardados = {};
+  const abrirLivro = livro => guardados[livro] ??= (async () => {
+    const resposta = await fetch(TESTE ? `biblia/${livro}.json` : `biblia/${livro}.bin`);
+    if (!resposta.ok) throw new Error(resposta.status);
+    const bytes = new Uint8Array(await resposta.arrayBuffer());
+    if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes));
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+  })().catch(erro => { delete guardados[livro]; throw erro; });
+
+  // Só na versão de teste, publicada no Claude: guarda o progresso na página.
+  const ligarNuvem = async () => {
+    const db = await window.claude?.use?.("db");
+    if (!db) return;
+    const doc = db.doc("progresso/leitor"), foto = await doc.get();
+    if (foto.exists && (foto.data().em || 0) > (estado.em || 0)) { usar(foto.data()); if (vista !== "leitura") desenhar(); }
+    nuvem = doc;
+    if (estado.em && (!foto.exists || estado.em > (foto.data().em || 0))) salvar();
+  };
+
+  menu.onclick = e => { const b = e.target.closest("[data-ir]"); if (b) ir(b.dataset.ir); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && vista === "hoje" && estado.gatilho) desenhar(); });
+
+  usar(ler());
+  fetch("plano.json").then(r => r.json()).then(d => { ({ plano, livros } = d); desenhar(); })
+    .catch(() => tela.replaceChildren(el("p", {}, "O app não abriu. Verifique a internet e tente de novo.")));
+  if (TESTE) ligarNuvem().catch(() => {});
+  else navigator.serviceWorker?.register("sw.js").catch(() => {});
+}
