@@ -45,11 +45,26 @@
     document.documentElement.style.setProperty("--letra", `${estado.letra || 20}px`);
   };
 
-  const ir = (nome, n = null) => {
+  // Telas por onde a pessoa passou, para o botão Voltar. Abrir uma aba esvazia a lista.
+  let caminho = [];
+  const ir = (nome, n = null, trocar = false) => {
+    if (n === null) caminho = [];
+    else if (!trocar) caminho.push([vista, aberta, scrollY]);
     vista = nome; aberta = n; aviso.textContent = "";
     desenhar();
     scrollTo(0, 0);
     tela.focus({ preventScroll: true });
+  };
+
+  const voltar = () => {
+    const [nome, n, altura] = caminho.pop() || [vista === "leitura" ? "hoje" : vista, null, 0];
+    ir(nome, n, true);
+    scrollTo(0, altura);
+  };
+  const botaoVoltar = () => {
+    const b = botao("Voltar", "voltar", voltar);
+    b.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.500 5-7 7 7 7"/></svg>');
+    return b;
   };
 
   const desenhar = () => {
@@ -157,7 +172,7 @@
       const texto = textoDe(trechos);
       const lida = n in estado.lidas;
       return [
-        el("div", { className: "barra" }, botao("Voltar", "elo", () => ir("hoje")), el("span", {}, `Leitura ${n}`), botaoLetra()),
+        el("div", { className: "barra" }, botaoVoltar(), el("span", {}, `Leitura ${n}`), botaoLetra()),
         el("div", { className: "saltos" }, ...trechos.map(t => botao(R.nomeTrecho(t, livros), "elo",
           () => document.getElementById(`${t[0]}-${t[1]}`)?.scrollIntoView()))),
         texto,
@@ -182,7 +197,7 @@
         ];
       }
       if (!cap) return [
-        el("div", { className: "barra" }, botao("Livros", "elo", () => ir("biblia"))),
+        el("div", { className: "barra" }, botaoVoltar()),
         el("h1", {}, livros[livro]),
         el("div", { className: "caps" }, ...Array.from({ length: capitulos[livro] }, (_, i) =>
           Object.assign(botao(String(i + 1), "", () => ir("biblia", [livro, i + 1])), { ariaLabel: nomeCapitulo(livro, i + 1) }))),
@@ -192,17 +207,17 @@
       const antes = cap > 1 ? [livro, cap - 1] : i > 0 && [codigos[i - 1], capitulos[codigos[i - 1]]];
       const depois = cap < capitulos[livro] ? [livro, cap + 1] : i < codigos.length - 1 && [codigos[i + 1], 1];
       return [
-        el("div", { className: "barra" }, botao(capitulos[livro] === 1 ? "Livros" : "Capítulos", "elo", () => ir("biblia", capitulos[livro] === 1 ? null : [livro])), botaoLetra()),
+        el("div", { className: "barra" }, botaoVoltar(), botaoLetra()),
         textoDe([[livro, cap, cap]]),
         el("div", { className: "par iguais" },
-          antes && botao(nomeCapitulo(...antes), "fraco", () => ir("biblia", antes)),
-          depois && botao(nomeCapitulo(...depois), "fraco", () => ir("biblia", depois))),
+          antes && botao(nomeCapitulo(...antes), "fraco", () => ir("biblia", antes, true)),
+          depois && botao(nomeCapitulo(...depois), "fraco", () => ir("biblia", depois, true))),
       ];
     },
 
     // aberta: null mostra a lista, "terco" o terço e um id a oração ou a novena.
     oracoes: () => {
-      const barra = () => el("div", { className: "barra" }, botao("Orações", "elo", () => ir("oracoes")), botaoLetra());
+      const barra = () => el("div", { className: "barra" }, botaoVoltar(), botaoLetra());
       const rezar = linhas => el("div", { className: "texto" }, ...linhas.map(l =>
         l[0] === "(" ? el("p", { className: "instrucao" }, l.slice(1, -1)) : el("p", {}, l)));
       const oracao = Oracoes.lista.find(o => o[0] === aberta), novena = Oracoes.novenas.find(o => o[0] === aberta);

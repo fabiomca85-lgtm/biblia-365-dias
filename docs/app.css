@@ -61,7 +61,8 @@ textarea{width:100%;min-height:90px;font-size:16px;border:1.5px solid var(--linh
 .nota p{margin:4px 0}
 
 .barra{position:sticky;top:0;z-index:1;background:var(--papel);margin:0 calc(-1*max(24px,50vw - 256px));padding:calc(4px + env(safe-area-inset-top)) max(24px,50vw - 256px) 4px;display:flex;justify-content:space-between;align-items:center}
-.barra .elo{text-decoration:none;font-weight:600}
+.voltar{display:flex;align-items:center;gap:4px;margin-left:-6px;padding:4px 18px 4px 10px;border-radius:22px;background:var(--suave);font-weight:600}
+.voltar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .barra span{font:600 22px var(--titulo)}
 .saltos{display:flex;gap:10px;overflow-x:auto;margin:16px 0 -6px}
 .saltos button{flex:none;background:var(--suave);border-radius:22px;padding:4px 18px}
