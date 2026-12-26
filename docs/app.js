@@ -73,7 +73,7 @@
 
   const campo = (acesa, atual) => {
     const faixa = el("div", { className: "campo" });
-    faixa.innerHTML = Rosacea.desenhar(acesa, atual, nova);
+    faixa.innerHTML = Cruz.desenhar(acesa, atual, nova);
     nova = null;
     return faixa;
   };
@@ -113,7 +113,7 @@
     inicio: () => [
       campo(() => true),
       el("h1", {}, "Quando você vai ler?"),
-      el("p", {}, "Escolha algo que você já faz todo dia. São cerca de 13 minutos, e cada leitura preenche uma parte do desenho."),
+      el("p", {}, "Escolha algo que você já faz todo dia. São cerca de 13 minutos, e cada leitura preenche uma parte da cruz."),
       guiaInstalar(),
       ...escolhaGatilho(),
       botao("Começar a leitura 1", "forte", () => {
@@ -128,14 +128,14 @@
       const dia = hoje(), n = R.proxima(estado.lidas), feitas = Object.keys(estado.lidas).length;
       const jaLeu = Object.values(estado.lidas).includes(dia);
       const seq = R.sequencia(estado.lidas, dia);
-      const rosacea = campo(i => i in estado.lidas, n);
-      if (!n) return [rosacea, el("p", { className: "num" }, "365 de 365"), el("h1", {}, "Você leu a Bíblia inteira"),
+      const cruz = campo(i => i in estado.lidas, n);
+      if (!n) return [cruz, el("p", { className: "num" }, "365 de 365"), el("h1", {}, "Você leu a Bíblia inteira"),
         el("p", {}, "Para ler de novo, abra Ajustes e toque em Recomeçar do zero.")];
       const [minutos, trechos] = plano[n - 1];
       const ontem = R.somar(dia, -1);
       const parou = feitas && !jaLeu && !seq.dias;
       return [
-        rosacea,
+        cruz,
         el("p", { className: "num" }, jaLeu ? `Leitura de hoje feita. Próxima: ${n} de 365` : `Leitura ${n} de 365`),
         ...titulos(trechos),
         el("p", {}, `Cerca de ${minutos} minutos, ${estado.gatilho[0].toLowerCase()}${estado.gatilho.slice(1)}`),
@@ -202,9 +202,16 @@
 
     progresso: () => {
       const feitas = Object.keys(estado.lidas).length, atual = R.proxima(estado.lidas);
-      const rosacea = campo(n => n in estado.lidas, atual);
-      rosacea.onclick = e => { const n = +e.target.dataset.n; if (n) ir("leitura", n); };
+      const cruz = campo(n => n in estado.lidas, atual);
+      const resumo = el("p", {});
       const numero = el("input", { id: "numero", type: "number", inputMode: "numeric", min: 1, max: R.TOTAL, value: atual || R.TOTAL });
+      const resumir = () => {
+        const n = +numero.value, dia = plano[n - 1];
+        resumo.textContent = dia ? `${dia[1].map(t => R.nomeTrecho(t, livros)).join(", ")}${n in estado.lidas ? ", já lida" : ""}` : "";
+      };
+      numero.oninput = resumir;
+      cruz.onclick = e => { numero.value = Cruz.maisPerto(cruz.firstChild, e.clientX, e.clientY); resumir(); };
+      resumir();
       const abrir = () => {
         const n = +numero.value;
         if (Number.isInteger(n) && n >= 1 && n <= R.TOTAL) ir("leitura", n);
@@ -212,11 +219,12 @@
       };
       numero.onkeydown = e => e.key === "Enter" && abrir();
       return [
-        rosacea,
+        cruz,
         el("h1", {}, feitas === 1 ? "1 leitura feita" : `${feitas} leituras feitas`),
-        el("p", {}, `Faltam ${R.TOTAL - feitas}. O desenho se completa do centro para fora.`),
+        el("p", {}, `Faltam ${R.TOTAL - feitas}. A cruz se completa da base ao topo.`),
         el("div", { className: "linha" }, el("label", { htmlFor: "numero" }, "Leitura"), numero, botao("Abrir", "fraco", abrir)),
-        el("p", {}, "Abra uma leitura para reler o texto ou corrigir a marcação."),
+        resumo,
+        el("p", {}, "Toque na cruz ou digite um número. Abra a leitura para reler o texto ou corrigir a marcação."),
       ];
     },
 
