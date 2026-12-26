@@ -7,7 +7,7 @@
   const tela = document.getElementById("tela"), menu = document.getElementById("menu"), aviso = document.getElementById("aviso");
   const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const iphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  let plano, livros, estado = { lidas: {} }, vista = "hoje", aberta = null, nuvem = null, relogio, desfazer = null, nova = null;
+  let plano, livros, capitulos, estado = { lidas: {} }, vista = "hoje", aberta = null, nuvem = null, relogio, desfazer = null, nova = null;
 
   const el = (tag, props = {}, ...filhos) => {
     const e = Object.assign(document.createElement(tag), props);
@@ -46,7 +46,7 @@
   };
 
   const ir = (nome, n = null) => {
-    vista = nome; aberta = n;
+    vista = nome; aberta = n; aviso.textContent = "";
     desenhar();
     scrollTo(0, 0);
     tela.focus({ preventScroll: true });
@@ -56,8 +56,8 @@
     if (!plano) return;
     aparencia();
     const nome = estado.gatilho ? vista : "inicio";
-    menu.hidden = nome === "inicio" || nome === "leitura";
-    for (const b of menu.children) b.dataset.ir === nome ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    menu.hidden = nome === "inicio";
+    for (const b of menu.children) b.dataset.ir === (nome === "leitura" ? "hoje" : nome) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
     tela.className = nome;
     tela.replaceChildren(...telas[nome]().filter(Boolean));
   };
@@ -80,6 +80,34 @@
   const faixaTitulo = texto => el("div", { className: "campo" }, el("h1", {}, texto));
 
   const titulos = trechos => trechos.map(t => el("h1", {}, R.nomeTrecho(t, livros)));
+
+  const nomeCapitulo = (livro, cap) => `${livro === "PSA" ? "Salmo" : livros[livro]} ${cap}`;
+
+  const botaoLetra = () => Object.assign(botao("Aa", "", () => {
+    const tamanhos = [18, 20, 23, 27];
+    estado.letra = tamanhos[(tamanhos.indexOf(estado.letra || 20) + 1) % tamanhos.length];
+    salvar(); aparencia();
+  }), { ariaLabel: "Mudar o tamanho da letra" });
+
+  const textoDe = trechos => {
+    const texto = el("div", { className: "texto" }, el("p", {}, "Abrindo o texto…"));
+    const mostrar = async () => {
+      try {
+        const partes = await Promise.all(trechos.map(async t => [t, await abrirLivro(t[0])]));
+        texto.replaceChildren(...partes.flatMap(([[livro, a, b], caps]) =>
+          caps.slice(a - 1, b).flatMap((versos, i) => {
+            const cap = a + i;
+            const outro = livro === "PSA" && R.salmoAtual(cap) !== String(cap) && `Salmo ${R.salmoAtual(cap)} em muitas Bíblias`;
+            return [el("h2", { id: `${livro}-${cap}` }, nomeCapitulo(livro, cap), outro && el("small", {}, outro)),
+              ...versos.map(([v, t]) => el("p", {}, el("sup", {}, String(v)), t))];
+          })));
+      } catch {
+        texto.replaceChildren(el("p", {}, "O texto não abriu. Verifique a internet e tente de novo."), botao("Tentar de novo", "fraco", mostrar));
+      }
+    };
+    mostrar();
+    return texto;
+  };
 
   const telas = {
     inicio: () => [
@@ -126,36 +154,49 @@
 
     leitura: () => {
       const n = aberta, [, trechos] = plano[n - 1];
-      const texto = el("div", { className: "texto" }, el("p", {}, "Abrindo o texto…"));
+      const texto = textoDe(trechos);
       const lida = n in estado.lidas;
-      const letra = () => {
-        const tamanhos = [18, 20, 23, 27];
-        estado.letra = tamanhos[(tamanhos.indexOf(estado.letra || 20) + 1) % tamanhos.length];
-        salvar(); aparencia();
-      };
-      const mostrar = async () => {
-        try {
-          const partes = await Promise.all(trechos.map(async t => [t, await abrirLivro(t[0])]));
-          texto.replaceChildren(...partes.flatMap(([[livro, a, b], caps]) =>
-            caps.slice(a - 1, b).flatMap((versos, i) => {
-              const cap = a + i;
-              const outro = livro === "PSA" && R.salmoAtual(cap) !== String(cap) && `Salmo ${R.salmoAtual(cap)} em muitas Bíblias`;
-              return [el("h2", { id: `${livro}-${cap}` }, `${livro === "PSA" ? "Salmo" : livros[livro]} ${cap}`, outro && el("small", {}, outro)),
-                ...versos.map(([v, t]) => el("p", {}, el("sup", {}, String(v)), t))];
-            })));
-        } catch {
-          texto.replaceChildren(el("p", {}, "O texto não abriu. Verifique a internet e tente de novo."), botao("Tentar de novo", "fraco", mostrar));
-        }
-      };
-      mostrar();
       return [
-        el("div", { className: "barra" }, botao("Voltar", "elo", () => ir("hoje")), el("span", {}, `Leitura ${n}`),
-          Object.assign(botao("Aa", "", letra), { ariaLabel: "Mudar o tamanho da letra" })),
+        el("div", { className: "barra" }, botao("Voltar", "elo", () => ir("hoje")), el("span", {}, `Leitura ${n}`), botaoLetra()),
         el("div", { className: "saltos" }, ...trechos.map(t => botao(R.nomeTrecho(t, livros), "elo",
           () => document.getElementById(`${t[0]}-${t[1]}`)?.scrollIntoView()))),
         texto,
         lida ? botao("Marcar como não lida", "fraco", () => { desmarcar(n); ir("progresso"); })
           : botao("Li hoje", "forte", () => marcar(n, hoje())),
+      ];
+    },
+
+    // aberta: null mostra os livros, [livro] os capítulos e [livro, cap] o texto.
+    biblia: () => {
+      const codigos = Object.keys(livros), [livro, cap] = aberta || [];
+      if (!livro) {
+        const grade = lista => el("div", { className: "livros" }, ...lista.map(l => botao(livros[l], "",
+          () => ir("biblia", capitulos[l] === 1 ? [l, 1] : [l]))));
+        const novo = codigos.indexOf("MAT");
+        return [
+          faixaTitulo("Bíblia"),
+          el("p", {}, "Leia o que quiser. Isso não altera o seu plano."),
+          estado.ultimo && botao(`Continuar em ${nomeCapitulo(...estado.ultimo)}`, "forte", () => ir("biblia", estado.ultimo)),
+          el("h2", {}, "Antigo Testamento"), grade(codigos.slice(0, novo)),
+          el("h2", {}, "Novo Testamento"), grade(codigos.slice(novo)),
+        ];
+      }
+      if (!cap) return [
+        el("div", { className: "barra" }, botao("Livros", "elo", () => ir("biblia"))),
+        el("h1", {}, livros[livro]),
+        el("div", { className: "caps" }, ...Array.from({ length: capitulos[livro] }, (_, i) =>
+          Object.assign(botao(String(i + 1), "", () => ir("biblia", [livro, i + 1])), { ariaLabel: nomeCapitulo(livro, i + 1) }))),
+      ];
+      if (String(estado.ultimo) !== String(aberta)) { estado.ultimo = [livro, cap]; salvar(); }
+      const i = codigos.indexOf(livro);
+      const antes = cap > 1 ? [livro, cap - 1] : i > 0 && [codigos[i - 1], capitulos[codigos[i - 1]]];
+      const depois = cap < capitulos[livro] ? [livro, cap + 1] : i < codigos.length - 1 && [codigos[i + 1], 1];
+      return [
+        el("div", { className: "barra" }, botao(capitulos[livro] === 1 ? "Livros" : "Capítulos", "elo", () => ir("biblia", capitulos[livro] === 1 ? null : [livro])), botaoLetra()),
+        textoDe([[livro, cap, cap]]),
+        el("div", { className: "par iguais" },
+          antes && botao(nomeCapitulo(...antes), "fraco", () => ir("biblia", antes)),
+          depois && botao(nomeCapitulo(...depois), "fraco", () => ir("biblia", depois))),
       ];
     },
 
@@ -221,7 +262,7 @@
         el("h2", {}, "Recomeçar"),
         botao("Recomeçar do zero", "fraco", e => {
           if (!certeza) { certeza = true; e.target.textContent = "Toque de novo para apagar o progresso"; return; }
-          estado.lidas = {}; desfazer = null; salvar(); ir("hoje");
+          estado.lidas = {}; delete estado.ultimo; desfazer = null; salvar(); ir("hoje");
         }),
         el("h2", {}, "Sobre o texto"),
         el("p", {}, "Bíblia Figueiredo, edição Toma e Lê (", el("a", { href: "https://tomaele.com.br" }, "tomaele.com.br"),
@@ -256,7 +297,12 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden && vista === "hoje" && estado.gatilho) desenhar(); });
 
   usar(ler());
-  fetch("plano.json").then(r => r.json()).then(d => { ({ plano, livros } = d); desenhar(); })
+  fetch("plano.json").then(r => r.json()).then(d => { ({ plano, livros } = d);
+    capitulos = {};
+    for (const [, trechos] of plano) for (const [l, , b] of trechos) capitulos[l] = Math.max(capitulos[l] || 0, b);
+    if (!Array.isArray(estado.ultimo) || !(estado.ultimo[1] <= capitulos[estado.ultimo[0]])) delete estado.ultimo;
+    desenhar();
+  })
     .catch(() => tela.replaceChildren(el("p", {}, "O app não abriu. Verifique a internet e tente de novo.")));
   if (TESTE) ligarNuvem().catch(() => {});
   else navigator.serviceWorker?.register("sw.js").catch(() => {});
