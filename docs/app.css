@@ -72,8 +72,8 @@ textarea{width:100%;min-height:90px;font-size:16px;border:1.5px solid var(--linh
 sup{font:600 .58em/1 var(--ui);color:var(--ouro);margin-right:.4em}
 
 /* Dock flutuante */
-#menu{position:fixed;z-index:2;left:50%;bottom:calc(10px + env(safe-area-inset-bottom)*.6);transform:translateX(-50%);width:min(calc(100% - 28px),440px);display:grid;grid-template-columns:repeat(4,1fr);padding:5px;border-radius:32px;background:color-mix(in srgb,var(--papel) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 0 0 1px color-mix(in srgb,var(--linha) 30%,transparent),0 8px 28px #0f172a2e}
-#menu button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:54px;padding:4px 0;font-size:12px;border-radius:27px;color:light-dark(#5B6577,#A3ADBD)}
+#menu{position:fixed;z-index:2;left:50%;bottom:calc(10px + env(safe-area-inset-bottom)*.6);transform:translateX(-50%);width:min(calc(100% - 28px),440px);display:grid;grid-template-columns:repeat(5,1fr);padding:5px;border-radius:32px;background:color-mix(in srgb,var(--papel) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 0 0 1px color-mix(in srgb,var(--linha) 30%,transparent),0 8px 28px #0f172a2e}
+#menu button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:54px;padding:4px 0;font-size:11px;border-radius:27px;color:light-dark(#5B6577,#A3ADBD)}
 #menu svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #menu [aria-current]{font-weight:700;color:var(--tinta);background:color-mix(in srgb,var(--tinta) 9%,transparent)}
 #menu [aria-current] svg{fill:currentColor}
@@ -88,3 +88,12 @@ sup{font:600 .58em/1 var(--ui);color:var(--ouro);margin-right:.4em}
 .inicio .campo svg{height:min(24vh,220px)}
 .saltos .elo{text-decoration:none}
 .iguais .fraco{flex:1}
+.instrucao{font:15px/1.4 var(--ui);color:var(--ouro)}
+.lista button{display:block;width:100%;background:var(--suave);border-radius:12px;padding:12px 18px;margin-top:8px;text-align:start;min-height:56px}
+.lista small{display:block;font-size:15px}
+.nove{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;list-style:none;padding:0;margin:16px 0}
+.nove li{display:grid;place-items:center;aspect-ratio:1;border-radius:8px;background:var(--vidro);font-weight:600;font-size:15px}
+.nove .feito{background:var(--luz);color:var(--papel)}
+.nove .agora{outline:2px solid var(--ouro);outline-offset:1px}
+.misterios{padding-left:1.3em}
+.misterios li{margin:8px 0}

@@ -22,7 +22,7 @@
   const ler = () => { try { return JSON.parse(localStorage.getItem(CHAVE)); } catch { return null; } };
   const usar = dados => {
     const lidas = R.validar(dados);
-    if (lidas) estado = { ...dados, lidas };
+    if (lidas) estado = { ...dados, lidas, novenas: Oracoes.validar(dados.novenas) };
   };
   const salvar = () => {
     estado.em = Date.now();
@@ -200,6 +200,72 @@
       ];
     },
 
+    // aberta: null mostra a lista, "terco" o terço e um id a oração ou a novena.
+    oracoes: () => {
+      const barra = () => el("div", { className: "barra" }, botao("Orações", "elo", () => ir("oracoes")), botaoLetra());
+      const rezar = linhas => el("div", { className: "texto" }, ...linhas.map(l =>
+        l[0] === "(" ? el("p", { className: "instrucao" }, l.slice(1, -1)) : el("p", {}, l)));
+      const oracao = Oracoes.lista.find(o => o[0] === aberta), novena = Oracoes.novenas.find(o => o[0] === aberta);
+
+      if (oracao) return [barra(), el("h1", {}, oracao[1]), rezar(oracao[2])];
+
+      if (aberta === "terco") {
+        const doDia = Oracoes.doDia[new Date().getDay()];
+        const misterios = el("ol", { className: "misterios" });
+        const mostrar = nome => misterios.replaceChildren(...Oracoes.misterios[nome].map(m => el("li", {}, m)));
+        mostrar(doDia);
+        return [
+          barra(), el("h1", {}, "Santo Terço"),
+          el("label", { className: "linha" }, "Mistérios", el("select", { id: "misterios", onchange: e => mostrar(e.target.value) },
+            ...Object.keys(Oracoes.misterios).map(m => el("option", { value: m, selected: m === doDia }, m === doDia ? `${m} (hoje)` : m)))),
+          misterios,
+          el("h2", {}, "Como rezar"),
+          el("ol", { className: "misterios" },
+            el("li", {}, "Faça o Sinal da Cruz e reze o Creio."),
+            el("li", {}, "Reze um Pai-Nosso, três Ave-Marias e um Glória ao Pai."),
+            el("li", {}, "Em cada um dos cinco mistérios, reze um Pai-Nosso, dez Ave-Marias, um Glória ao Pai e Ó meu Jesus."),
+            el("li", {}, "Termine com a Salve-Rainha.")),
+          el("h2", {}, "Textos"),
+          el("div", { className: "livros" }, ...["sinal", "credo", "pai", "ave", "gloria", "jesus", "salve"].map(id =>
+            botao(Oracoes.lista.find(o => o[0] === id)[1], "", () => ir("oracoes", id)))),
+        ];
+      }
+
+      if (novena) {
+        const [id, nome, sobre, linhas] = novena, dias = estado.novenas?.[id] || [], dia = hoje();
+        const rezou = dias.includes(dia), fim = dias.length === 9;
+        const guardar = lista => { estado.novenas = { ...estado.novenas, [id]: lista }; salvar(); desenhar(); };
+        return [
+          barra(), el("h1", {}, nome), el("p", {}, sobre),
+          el("ol", { className: "nove", ariaLabel: `${dias.length} de 9 dias rezados` }, ...Array.from({ length: 9 }, (_, i) =>
+            el("li", { className: i < dias.length ? "feito" : i === dias.length && !rezou ? "agora" : "" }, String(i + 1)))),
+          el("p", {}, fim ? "Você completou os nove dias." : rezou ? `Dia ${dias.length} rezado. Volte amanhã para o dia ${dias.length + 1}.` : `Dia ${dias.length + 1} de 9`),
+          rezar([...linhas, "(Termine com um Pai-Nosso, uma Ave-Maria e um Glória ao Pai.)"]),
+          !fim && !rezou && botao("Rezei hoje", "forte", () => { guardar([...dias, dia]); scrollTo(0, 0); }),
+          rezou && botao("Desfazer a marcação de hoje", "elo meio", () => guardar(dias.filter(d => d !== dia))),
+          fim && botao("Começar de novo", "fraco", () => { guardar([]); scrollTo(0, 0); }),
+        ];
+      }
+
+      const andamento = id => {
+        const feitos = estado.novenas?.[id]?.length;
+        return feitos ? (feitos === 9 ? "Completa" : `${feitos} de 9 dias`) : null;
+      };
+      return [
+        faixaTitulo("Orações"),
+        botao("Rezar o Santo Terço", "forte", () => ir("oracoes", "terco")),
+        el("h2", {}, "Novenas"),
+        el("p", {}, "Nove dias seguidos de oração por uma intenção. O app marca os dias para você."),
+        el("div", { className: "lista" }, ...Oracoes.novenas.map(([id, nome, sobre]) => {
+          const b = botao(nome, "", () => ir("oracoes", id));
+          b.append(el("small", {}, andamento(id) || sobre));
+          return b;
+        })),
+        ...Oracoes.grupos.flatMap(([titulo, lista]) => [el("h2", {}, titulo),
+          el("div", { className: "livros" }, ...lista.map(([id, nome]) => botao(nome, "", () => ir("oracoes", id))))]),
+      ];
+    },
+
     progresso: () => {
       const feitas = Object.keys(estado.lidas).length, atual = R.proxima(estado.lidas);
       const cruz = campo(n => n in estado.lidas, atual);
@@ -255,16 +321,17 @@
         el("p", {}, "Copie o código e guarde em uma nota. Para recuperar, cole o código e toque em Restaurar."),
         codigo,
         botao("Copiar meu progresso", "fraco", async () => {
-          codigo.value = JSON.stringify({ app: CHAVE, lidas: estado.lidas });
+          codigo.value = JSON.stringify({ app: CHAVE, lidas: estado.lidas, novenas: estado.novenas });
           codigo.select();
           try { await navigator.clipboard.writeText(codigo.value); avisar("Código copiado."); }
           catch { avisar("Copie o código selecionado."); }
         }),
         botao("Restaurar", "fraco", () => {
-          let lidas = null;
-          try { lidas = R.validar(JSON.parse(codigo.value)); } catch { /* tratado abaixo */ }
+          let lidas = null, novenas;
+          try { const dados = JSON.parse(codigo.value); lidas = R.validar(dados); novenas = Oracoes.validar(dados?.novenas); } catch { /* tratado abaixo */ }
           if (!lidas) return avisar("Este código não é válido. Copie de novo, inteiro.");
           estado.lidas = { ...lidas, ...estado.lidas };
+          estado.novenas = { ...novenas, ...estado.novenas };
           salvar(); avisar("Progresso restaurado.");
         }),
         el("h2", {}, "Recomeçar"),
@@ -277,6 +344,7 @@
           "). Tradução do Pe. António Pereira de Figueiredo, estabelecida pelo Toma e Lê a partir das edições de 1782, 1828, 1885 e 1950. ",
           el("a", { href: "https://creativecommons.org/licenses/by/4.0/deed.pt-br" }, "Licença CC BY 4.0"), "."),
         el("p", {}, "São os 73 livros, na numeração da Vulgata. Esta edição digital ainda não tem aprovação eclesiástica própria, e parte dos versículos segue em conferência."),
+        el("p", {}, "As orações são textos tradicionais, comparados com páginas católicas. Algumas palavras mudam de uma edição para outra."),
         el("p", {}, "Letra dos títulos: Grenze, da Omnibus-Type, licença SIL OFL 1.1."),
       ];
     },
